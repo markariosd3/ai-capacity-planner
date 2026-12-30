@@ -1,0 +1,25 @@
+# Render Blueprint: one free web service for the HTTP API and one free
+# static site for the website. In Render: New > Blueprint, pick this repo.
+services:
+  - type: web
+    name: capacity-planner-api
+    runtime: node
+    plan: free
+    # tsx (which runs the API) is a dev dependency, so install those too.
+    buildCommand: npm ci --include=dev
+    startCommand: npm run serve:api
+    healthCheckPath: /v1/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: '22'
+
+  - type: web
+    name: capacity-planner-site
+    runtime: static
+    buildCommand: npm ci --include=dev && npm run build
+    staticPublishPath: ./dist
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: '22'

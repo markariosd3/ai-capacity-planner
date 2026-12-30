@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI capacity planner</title>
+    <meta
+      name="claude:search"
+      content="A calculator that turns headcount, share of staff using AI, prompts per day and type of work into monthly AI cost, peak load and the smallest workable model size. You change the inputs and the results, a growth chart from 1x to 10x usage, and a cloud versus self-hosted comparison update live. A dark hero with ready-made scenarios, headline figures, a security review and a one-page summary for slides. Also known as an LLM cost estimator or AI TCO calculator."
+    />
+    <meta
+      name="description"
+      content="Monthly AI cost, peak load and the smallest workable model size from headcount and usage. Estimates from dated assumptions."
+    />
+    <link rel="service-desc" type="application/json" href="openapi.json" />
+    <link rel="describedby" type="text/plain" href="llms.txt" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
+    />
+  </head>
+  <body>
+    <a class="skip" href="#results-start">Skip to results</a>
+    <header class="hero">
+      <div class="wrap">
+        <nav class="topbar" aria-label="Site">
+          <span class="brand"
+            ><span class="mark" aria-hidden="true"></span>AI capacity
+            planner</span
+          >
+          <span class="nav-links">
+            <a href="#security">Security</a>
+            <a href="#method">How it works</a>
+            <a href="api.html">API for agents</a>
+          </span>
+        </nav>
+        <div class="hero-copy">
+          <h1>Know what AI will cost, carry and expose, before you buy.</h1>
+          <p class="lede">
+            Headcount and usage in. Monthly cost, peak load, the smallest model
+            that does the job, cloud against self-hosted, and the security
+            questions to ask, out. From dated vendor prices, in seconds.
+          </p>
+          <p
+            id="freshness-badge"
+            class="badge"
+            data-state="fresh"
+            role="status"
+          ></p>
+        </div>
+        <div class="presets-wrap">
+          <p class="eyebrow on-dark">Start from a scenario</p>
+          <div
+            id="presets"
+            class="presets"
+            role="group"
+            aria-label="Scenarios"
+          ></div>
+        </div>
+      </div>
+    </header>
+
+    <main class="wrap app">
+      <form id="inputs" class="panel-box inputs" novalidate>
+        <h2>Your organization</h2>
+        <label
+          >Employees<input
+            id="employees"
+            name="employees"
+            inputmode="numeric"
+            autocomplete="off"
+        /></label>
+        <label
+          >Share using AI, %<input
+            id="shareUsingAi"
+            name="shareUsingAi"
+            inputmode="decimal"
+            autocomplete="off"
+        /></label>
+        <label
+          >Prompts per person per day<input
+            id="promptsPerPersonPerDay"
+            name="promptsPerPersonPerDay"
+            inputmode="decimal"
+            autocomplete="off"
+        /></label>
+        <label
+          >Type of work
+          <select id="workType" name="workType">
+            <option value="quick-chat">Quick chat</option>
+            <option value="long-documents">Long documents</option>
+            <option value="coding">Coding</option>
+          </select>
+        </label>
+        <label
+          >Hosting
+          <select id="hosting" name="hosting">
+            <option value="both">Compare cloud API and self-hosted</option>
+            <option value="cloud">Cloud API only</option>
+            <option value="self-hosted">Self-hosted only</option>
+          </select>
+        </label>
+        <p id="input-errors" class="errors" role="alert" hidden></p>
+
+        <details id="advanced">
+          <summary>Advanced</summary>
+          <label
+            >Working days per month<input
+              id="workingDaysPerMonth"
+              name="workingDaysPerMonth"
+              inputmode="decimal"
+          /></label>
+          <label
+            >Busiest hour, % of daily prompts<input
+              id="busiestHourShare"
+              name="busiestHourShare"
+              inputmode="decimal"
+          /></label>
+          <label
+            >Burst factor<input
+              id="burstFactor"
+              name="burstFactor"
+              inputmode="decimal"
+          /></label>
+          <label
+            >Usage scenarios (multipliers)<input
+              id="growthMultipliers"
+              name="growthMultipliers"
+              autocomplete="off"
+          /></label>
+
+          <h3>Gateway usage file</h3>
+          <p class="hint">
+            CSV with columns user, timestamp, tokens_in, tokens_out. It is read
+            in your browser and never uploaded.
+            <a href="sample-usage.csv">Sample file</a>
+          </p>
+          <input id="usage-file" type="file" accept=".csv,text/csv" />
+          <p id="usage-status" class="hint" role="status"></p>
+          <button id="clear-usage" type="button" hidden>
+            Stop using measured usage
+          </button>
+
+          <h3>Assumptions</h3>
+          <div id="assumption-fields"></div>
+          <p id="assumption-errors" class="errors" role="alert" hidden></p>
+          <button id="reset-assumptions" type="button">
+            Reset assumptions
+          </button>
+        </details>
+      </form>
+
+      <div class="results" id="results-start">
+        <section class="answer card" aria-live="polite">
+          <div class="pick">
+            <p class="eyebrow">Smallest workable model</p>
+            <p id="model-size" class="big">Small</p>
+            <p id="model-reason" class="reason"></p>
+          </div>
+          <div class="figures">
+            <div class="kpi cloud">
+              <span class="label">Cloud API a month</span
+              ><span id="fig-cloud" class="figure"></span>
+            </div>
+            <div class="kpi self">
+              <span class="label">Self-hosted a month</span
+              ><span id="fig-self" class="figure"></span>
+            </div>
+            <div class="kpi">
+              <span class="label">Peak requests a second</span
+              ><span id="fig-rps" class="figure"></span>
+            </div>
+            <div class="kpi">
+              <span class="label">Peak output tokens a second, with bursts</span
+              ><span id="fig-tps" class="figure"></span>
+            </div>
+          </div>
+          <p id="verdict" class="verdict"></p>
+          <p class="summary">
+            <span id="summary"></span>
+          </p>
+          <div class="actions">
+            <button id="print-summary" class="primary" type="button">
+              One-page summary (PDF)
+            </button>
+            <button id="copy-summary" type="button">Copy summary</button>
+            <button id="copy-link" type="button">Copy share link</button>
+            <span id="action-status" class="hint" role="status"></span>
+          </div>
+          <p class="hint" id="data-note"></p>
+        </section>
+
+        <section class="band card">
+          <h2>Cost as usage grows, 1x to 10x</h2>
+          <p class="legend">
+            <span class="key cloud"></span>Cloud API
+            <span class="key self"></span>Self-hosted (GPUs, stepped)
+            <span class="hint">Shared log scale. Hover for figures.</span>
+          </p>
+          <div id="chart" class="chart"></div>
+          <ul id="jump-points" class="notes"></ul>
+        </section>
+
+        <section class="band card">
+          <h2>Monthly figures by scenario</h2>
+          <div class="scroll">
+            <table id="results" class="stack">
+              <thead>
+                <tr>
+                  <th>Usage</th>
+                  <th>Model</th>
+                  <th>Prompts a month</th>
+                  <th>Tokens in</th>
+                  <th>Tokens out</th>
+                  <th>Cloud API</th>
+                  <th>GPUs</th>
+                  <th>Self-hosted</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div class="actions">
+            <button id="copy-csv" type="button">Copy CSV</button>
+            <button id="download-csv" type="button" hidden>Download CSV</button>
+            <button id="download-png" type="button" hidden>
+              Download chart PNG
+            </button>
+          </div>
+        </section>
+
+        <section id="security" class="band card security">
+          <p class="eyebrow">Security review</p>
+          <h2>Data exposure, compliance and hosting risk</h2>
+          <p id="security-headline" class="lead-line"></p>
+          <div class="two-col">
+            <div>
+              <h3>What could be exposed</h3>
+              <ul id="security-exposure" class="checks"></ul>
+            </div>
+            <div>
+              <h3>Compliance questions to ask</h3>
+              <ul id="security-compliance" class="checks"></ul>
+            </div>
+          </div>
+          <h3>Cloud API against self-hosted</h3>
+          <div class="scroll">
+            <table id="security-table" class="risk">
+              <thead>
+                <tr>
+                  <th>Risk</th>
+                  <th>Cloud API</th>
+                  <th>Self-hosted</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <p id="security-disclaimer" class="hint"></p>
+        </section>
+
+        <section id="method" class="band card method">
+          <h2>How the numbers are worked out</h2>
+          <ul>
+            <li>
+              Prompts a month = employees × share using AI × prompts per person
+              per day × working days.
+            </li>
+            <li>
+              Tokens a month = prompts × tokens per prompt for the type of work
+              (or measured from your usage file).
+            </li>
+            <li>
+              Peak requests a second = employees × share × prompts per day ×
+              busiest-hour share ÷ 3,600.
+            </li>
+            <li>
+              Cloud API cost = tokens in × input price + tokens out × output
+              price.
+            </li>
+            <li>
+              GPUs per model copy = model memory ÷ one GPU's memory, rounded up.
+              A copy spread over several GPUs loses a little throughput to the
+              GPUs talking to each other.
+            </li>
+            <li>
+              Self-hosted GPUs = whole copies to carry peak output tokens a
+              second × burst factor, plus a spare copy. Cost = GPUs × hourly
+              rate × 730 hours.
+            </li>
+            <li>
+              Model size = the smallest size that meets the type of work's
+              quality tier and whose context window holds a prompt and answer
+              within the fill limit.
+            </li>
+          </ul>
+          <h3>Where the prices come from</h3>
+          <ul id="sources-list" class="sources"></ul>
+          <p class="warn" id="placeholder-warning"></p>
+        </section>
+      </div>
+    </main>
+
+    <footer class="wrap foot">
+      <p id="disclaimer"></p>
+      <p>MIT license. <a href="api.html">API and agent guide</a>.</p>
+    </footer>
+
+    <section
+      id="report"
+      class="report"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="report-title"
+      hidden
+    >
+      <div class="report-tools">
+        <button id="report-print" class="primary" type="button">
+          Print or save as PDF
+        </button>
+        <button id="report-close" type="button">Close</button>
+        <span class="hint"
+          >Ready for a slide: screenshot it, or save it as a PDF.</span
+        >
+      </div>
+      <header class="report-head">
+        <div>
+          <p class="eyebrow">AI capacity plan</p>
+          <h1 id="report-title">AI capacity plan</h1>
+          <p id="report-scenario"></p>
+        </div>
+        <p id="report-date" class="report-date"></p>
+      </header>
+      <dl id="report-figures" class="report-figures"></dl>
+      <p id="report-recommendation"></p>
+      <p id="report-verdict" class="verdict"></p>
+      <div id="report-chart" class="report-chart chart"></div>
+      <div class="report-cols">
+        <div>
+          <h2>Security</h2>
+          <p id="report-security-headline"></p>
+          <ul id="report-security" class="checks"></ul>
+        </div>
+        <div>
+          <h2>Prices and assumptions</h2>
+          <ul id="report-sources" class="sources"></ul>
+          <p id="report-estimates" class="hint"></p>
+          <p id="report-warning" class="warn"></p>
+        </div>
+      </div>
+      <p id="report-disclaimer" class="hint"></p>
+    </section>
+
+    <script type="application/json" id="plan-json">
+      {}
+    </script>
+    <script type="module" src="/src/web/main.ts"></script>
+    <script type="module">
+      const h = self.claude?.hot,
+        $ = (i) => document.getElementById(i),
+        v = (e) => (/checkbox|radio/.test(e.type) ? e.checked : e.value),
+        was = {},
+        t = {},
+        L = new Promise((r) => addEventListener('DOMContentLoaded', r)).then(
+          () =>
+            document.querySelectorAll('input,textarea,select').forEach((e) => {
+              if (
+                /^[cr]|-o/.test(e.type) ||
+                !/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(
+                  [
+                    '',
+                    e.type,
+                    e.id,
+                    e.name,
+                    e.autocomplete,
+                    e.ariaLabel,
+                    e.placeholder,
+                    e.labels?.[0]?.textContent,
+                    '',
+                  ]
+                    .join()
+                    .replace(/[A-Z]+/g, (c) => ' ' + c),
+                )
+              )
+                was[e.id] = v(e);
+            }),
+        );
+      let n = 0;
+      for (const x of ['keydown', 'pointerdown'])
+        addEventListener(x, (e) => e.isTrusted && (n = 0), true);
+      addEventListener(
+        'input',
+        (e) => {
+          t[e.target.id] = 1;
+          h?.snapshot(() => ({
+            _: Object.keys(t)
+              .filter((i) => i in was && $(i))
+              .map((i) => [i, was[i], v($(i))]),
+            n: n + 1,
+          }));
+        },
+        true,
+      );
+      h?.ready(async (d) => {
+        await L;
+        if ((n = d.n | 0) < 9)
+          d._?.forEach(([i, a, b]) => {
+            const e = $(i),
+              c = e && v(e);
+            if (e && was[i] === a && c !== b)
+              if (b === !!b) e.click();
+              else if (((e.value = b), e.value !== b)) e.value = c;
+              else
+                for (const x of ['input', 'change'])
+                  e.dispatchEvent(new Event(x, {bubbles: true}));
+          });
+      });
+    </script>
+  </body>
+</html>

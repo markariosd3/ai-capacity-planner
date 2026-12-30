@@ -1,0 +1,112 @@
+{
+  "version": "2026-12-29.1",
+  "asOf": "2026-12-29",
+  "status": "partly-sourced",
+  "note": "Cloud API prices and the GPU hourly rate come from vendors' own price pages, each with the day it was last checked. GPU throughput, model memory, the multi-GPU overhead and the token sizes per prompt are estimates, not vendor figures: check them against your own benchmarks before relying on self-hosted numbers.",
+  "maxAgeDays": 30,
+  "sources": [
+    {
+      "id": "anthropic-api-prices",
+      "label": "Claude API price list",
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing.md",
+      "checked": "2026-12-29",
+      "note": "Small = Claude Haiku 5.5 (prompts up to 100,000 tokens), medium = Claude Sonnet 5.6, large = Claude Opus 5.6. Standard prices, no batch or cache discounts. Updated by npm run refresh-prices.",
+      "covers": [
+        "modelSizes.small.inputUsdPerMillionTokens",
+        "modelSizes.small.outputUsdPerMillionTokens",
+        "modelSizes.medium.inputUsdPerMillionTokens",
+        "modelSizes.medium.outputUsdPerMillionTokens",
+        "modelSizes.large.inputUsdPerMillionTokens",
+        "modelSizes.large.outputUsdPerMillionTokens"
+      ],
+      "fetch": {
+        "kind": "anthropic-pricing-md",
+        "rows": {
+          "small": "Claude Haiku 5.5 (for prompts up to 100,000 tokens)",
+          "medium": "Claude Sonnet 5.6",
+          "large": "Claude Opus 5.6"
+        }
+      }
+    },
+    {
+      "id": "anthropic-context-windows",
+      "label": "Claude models overview (context windows)",
+      "url": "https://platform.claude.com/docs/en/models/overview",
+      "checked": "2026-12-29",
+      "note": "All three models list a 1M-token context window. Checked by hand.",
+      "covers": [
+        "modelSizes.small.contextWindowTokens",
+        "modelSizes.medium.contextWindowTokens",
+        "modelSizes.large.contextWindowTokens"
+      ]
+    },
+    {
+      "id": "lambda-h100",
+      "label": "Lambda GPU cloud prices (H100 80 GB)",
+      "url": "https://lambda.com/pricing",
+      "checked": "2026-12-29",
+      "note": "$4.59 per GPU per hour on demand, plus tax. Others seen the same day: RunPod H100 SXM $4.39 (runpod.io/gpu-models/h100-sxm), AWS p5.48xlarge capacity block $5.97 per GPU (aws.amazon.com/ec2/capacityblocks/pricing). Google Cloud a3-highgpu-8g was $88.49 an hour for 8 GPUs in a copy dated Oct 27, 2026. Azure not checked. Checked by hand: these pages have no public price feed.",
+      "covers": [
+        "gpuMemoryGb",
+        "modelSizes.small.gpuUsdPerHour",
+        "modelSizes.medium.gpuUsdPerHour",
+        "modelSizes.large.gpuUsdPerHour"
+      ]
+    }
+  ],
+  "hoursPerMonth": 730,
+  "contextFillLimit": 0.5,
+  "gpusPerServer": 8,
+  "spareGpus": 1,
+  "gpuMemoryGb": 80,
+  "multiGpuOverhead": 0.1,
+  "workTypes": {
+    "quick-chat": {
+      "label": "Quick chat",
+      "tokensInPerPrompt": 500,
+      "tokensOutPerPrompt": 300,
+      "minimumSize": "small"
+    },
+    "long-documents": {
+      "label": "Long documents",
+      "tokensInPerPrompt": 8000,
+      "tokensOutPerPrompt": 800,
+      "minimumSize": "medium"
+    },
+    "coding": {
+      "label": "Coding",
+      "tokensInPerPrompt": 3000,
+      "tokensOutPerPrompt": 1000,
+      "minimumSize": "large"
+    }
+  },
+  "modelSizes": {
+    "small": {
+      "label": "Small",
+      "inputUsdPerMillionTokens": 0.1,
+      "outputUsdPerMillionTokens": 0.5,
+      "contextWindowTokens": 1000000,
+      "outputTokensPerSecondPerGpu": 3000,
+      "gpuUsdPerHour": 4.59,
+      "modelMemoryGb": 24
+    },
+    "medium": {
+      "label": "Medium",
+      "inputUsdPerMillionTokens": 2,
+      "outputUsdPerMillionTokens": 10,
+      "contextWindowTokens": 1000000,
+      "outputTokensPerSecondPerGpu": 1200,
+      "gpuUsdPerHour": 4.59,
+      "modelMemoryGb": 160
+    },
+    "large": {
+      "label": "Large",
+      "inputUsdPerMillionTokens": 4,
+      "outputUsdPerMillionTokens": 20,
+      "contextWindowTokens": 1000000,
+      "outputTokensPerSecondPerGpu": 300,
+      "gpuUsdPerHour": 4.59,
+      "modelMemoryGb": 480
+    }
+  }
+}

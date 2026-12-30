@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI capacity planner API</title>
+    <meta
+      name="description"
+      content="HTTP and in-page JavaScript API for the AI capacity planner, with an OpenAPI 3.1 document and a guide for agents."
+    />
+    <link rel="service-desc" type="application/json" href="openapi.json" />
+    <link rel="describedby" type="text/plain" href="llms.txt" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap"
+    />
+  </head>
+  <body>
+    <header class="strip">
+      <div class="wrap">
+        <h1>AI capacity planner API</h1>
+        <p>
+          Call the planner from code or from an agent.
+          <a href="index.html">Back to the planner</a>
+        </p>
+      </div>
+    </header>
+
+    <main class="wrap docs">
+      <section class="band">
+        <h2>Start here</h2>
+        <p id="api-intro"></p>
+        <ul>
+          <li>
+            <a href="openapi.json">openapi.json</a>: the OpenAPI 3.1 document.
+            Every endpoint, schema, example and error is in it.
+          </li>
+          <li>
+            <a href="llms.txt">llms.txt</a>: a short guide written for agents.
+          </li>
+          <li>
+            Two ways to call it: the HTTP API (run it yourself, below) or the
+            JavaScript API on the planner page.
+          </li>
+        </ul>
+      </section>
+
+      <section class="band">
+        <h2>Run the HTTP API</h2>
+        <p>
+          This page is static, so it hosts no HTTP endpoint. Run the server from
+          the source code (Node 22 or later):
+        </p>
+        <pre><code>npm install
+npm run serve:api      # listens on http://localhost:8787, or set PORT</code></pre>
+        <p>
+          No authentication. Requests and responses are JSON, except the usage
+          upload, which takes text/csv. CORS is open, so a browser page can call
+          it.
+        </p>
+      </section>
+
+      <section class="band">
+        <h2>JavaScript API on the planner page</h2>
+        <p>
+          An agent driving a browser can call the planner on
+          <a href="index.html">the planner page</a> without any server. It takes
+          and returns the same shapes as the HTTP API.
+        </p>
+        <pre><code>const api = window.capacityPlanner;   // version "1"
+api.plan({employees: 500, shareUsingAi: 0.4, promptsPerPersonPerDay: 10, workType: 'quick-chat'});
+// -> {ok: true, plan} or {ok: false, errors: [{field, message}]}
+api.summarizeUsage(csvText, {employees: 500});   // measured inputs from a usage CSV
+api.defaults();      // default inputs
+api.assumptions();   // prices and throughput in use, including edits on the page</code></pre>
+        <p>
+          The page also keeps the current plan as JSON in
+          <code>&lt;script type="application/json" id="plan-json"&gt;</code>,
+          and its address after <code>#</code> holds the inputs, for example
+          <code>#e500-a40-p10-tq-d21-h20-b2-sb-g1x2x5</code>.
+        </p>
+      </section>
+
+      <section class="band">
+        <h2>Endpoints</h2>
+        <ul id="toc" class="toc"></ul>
+        <div id="endpoints"></div>
+      </section>
+    </main>
+
+    <footer class="wrap foot">
+      <p>
+        Estimates only. Prices in the shipped data are placeholders until they
+        are checked against vendor price lists. MIT license.
+      </p>
+    </footer>
+    <script type="module" src="/src/web/api-docs.ts"></script>
+  </body>
+</html>

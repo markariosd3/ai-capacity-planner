@@ -1,0 +1,62 @@
+# Once a month, pull current prices from the vendors' own price lists and
+# open a pull request with any change. No AI and no API keys: only the
+# built-in GITHUB_TOKEN. If a source is stale (it can't be fetched, or it is
+# checked by hand and is over maxAgeDays old), an issue asks a person to check it.
+#
+# One repository setting is needed for the pull request: Settings > Actions >
+# General > Workflow permissions > "Allow GitHub Actions to create and approve
+# pull requests".
+name: Refresh prices
+
+on:
+  schedule:
+    - cron: '0 15 1 * *' # 1st of each month, 15:00 UTC (7 or 8 AM Portland)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - id: refresh
+        run: npm run refresh-prices
+      - name: Run the checks on the new figures
+        if: steps.refresh.outputs.changed == 'true'
+        run: npm run check
+      - name: Open a pull request with the new figures
+        if: steps.refresh.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch="price-refresh-$(date -u +%Y-%m-%d)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add data/assumptions.json
+          git commit -m "Refresh prices $(date -u +%Y-%m-%d)"
+          git push --force origin "$branch"
+          gh pr create --title "Refresh prices $(date -u +%Y-%m-%d)" \
+            --body-file price-refresh-report.md --head "$branch" || \
+            gh pr edit "$branch" --body-file price-refresh-report.md
+      - name: Ask a person to check stale sources
+        if: steps.refresh.outputs.stale == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Price sources need a check"
+          existing=$(gh issue list --state open --search "$title in:title" --json number --jq '.[0].number')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file price-refresh-report.md
+          else
+            gh issue create --title "$title" --body-file price-refresh-report.md
+          fi

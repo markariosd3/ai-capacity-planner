@@ -1,0 +1,55 @@
+# AI capacity planner
+
+> Turns headcount and AI usage into monthly AI cost, peak load and the smallest workable model size, with cloud API and self-hosted GPU costs side by side and a growth curve from 1x to 10x usage. Every figure is an estimate from dated assumptions.
+
+Important: cloud API prices and GPU hourly rates come from vendors' own price pages, each with the day it was last checked (`sources` in the assumptions). GPU throughput, model memory and token sizes are estimates (`data.freshness.estimatedFields`). Every plan carries `data.freshness`; when `stale` is true, say which sources are out of date whenever you quote a figure. Every figure is an estimate, not a quote or a warranty.
+
+## Ways to call it
+
+- HTTP API: run `npm run serve:api` from the source code; it listens on http://localhost:8787. This static site does not host the HTTP API.
+- JavaScript API on the planner page (index.html): `window.capacityPlanner.plan(inputs)` returns `{ok: true, plan}` or `{ok: false, errors}`. Also `summarizeUsage(csvText, inputs)`, `defaults()`, `assumptions()`.
+- Read-only: the planner page keeps the current plan as JSON in `<script type="application/json" id="plan-json">`.
+
+## Docs
+
+- [OpenAPI 3.1 document](openapi.json): every endpoint, schema, example and error.
+- [API reference](api.html): the same, as a page, with curl commands.
+
+## Endpoints
+
+- `POST /v1/plan` with a JSON body of any PlanInputs fields (the rest take defaults). Returns a Plan.
+- `GET /v1/plan?employees=500&shareUsingAi=0.4&promptsPerPersonPerDay=10&workType=quick-chat` gives the same, from query parameters. `growthMultipliers=1,2,5`. `tokensInPerPrompt` and `tokensOutPerPrompt` go together.
+- `POST /v1/usage/summary` with a text/csv body (columns user, timestamp, tokens_in, tokens_out) and inputs in the query. Returns measured figures and the inputs they imply.
+- `GET /v1/defaults`, `GET /v1/assumptions`, `GET /v1/health`, `GET /openapi.json`.
+
+## Inputs (PlanInputs)
+
+- `employees`: whole number, 1 to 10,000,000. Default 500.
+- `shareUsingAi`: fraction 0 to 1 (0.4 means 40%). Default 0.4.
+- `promptsPerPersonPerDay`: 0 to 1,000. Default 10.
+- `workType`: "quick-chat", "long-documents" or "coding". Default "quick-chat".
+- `workingDaysPerMonth`: 1 to 31. Default 21.
+- `busiestHourShare`: fraction of a day's prompts sent in its busiest hour, more than 0 up to 1. Default 0.2.
+- `burstFactor`: 1 to 20. Default 2.
+- `hosting`: "cloud", "self-hosted" or "both". Default "both".
+- `growthMultipliers`: 1 to 10 numbers, each more than 0 up to 100. Default [1, 2, 5].
+- `tokenProfile`: optional `{tokensInPerPrompt, tokensOutPerPrompt}`, whole numbers 1 to 2,000,000, measured values that replace the work type's defaults.
+
+Unknown fields are rejected. Fractions are fractions, not percents.
+
+## Reading a Plan
+
+- `recommendation`: `{fits: true, size, reason}` or `{fits: false, reason}` when no size's context window holds the prompt.
+- `sizes`: cost per model size at 1x usage. `cloudMonthlyUsd` or `selfHosted` is null when that hosting was not asked for.
+- `peakLoad`: `requestsPerSecond`, `outputTokensPerSecond`, `burstOutputTokensPerSecond`.
+- `scenarios`: the same at each growth multiplier.
+- `growth`: costs from 1x to 10x in 0.5 steps, plus where self-hosting gets cheaper and where one server is outgrown.
+- `summary`: one plain sentence you can quote.
+
+## Errors
+
+Every error is `{"error": {"code", "message", "details": [{"field", "message"}]}}`. Codes: invalid_input, invalid_json, unsupported_media_type, payload_too_large, no_usable_rows, not_found, method_not_allowed, internal_error. Fix every field listed in `details` and call again.
+
+## Sharing a plan
+
+The planner page's address after `#` holds the inputs, for example `#e500-a40-p10-tq-d21-h20-b2-sb-g1x2x5`: e employees, a share %, p prompts, t work (q quick chat, l long documents, c coding), d days, h busiest-hour %, b burst, s hosting (c cloud, s self-hosted, b both), g multipliers joined by x, optional i and u for tokens in and out. The letter o stands for a decimal point (2o5 is 2.5).

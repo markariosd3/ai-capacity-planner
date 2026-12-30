@@ -1,0 +1,13 @@
+## Model pricing
+
+| Model                                                                      | Base input tokens | 5m cache writes | 1h cache writes | Cache hits and refreshes | Output tokens |
+| :------------------------------------------------------------------------- | :---------------- | :-------------- | :-------------- | :----------------------- | :------------ |
+| Claude Opus 5.6                                                            | $4 / MTok         | $5 / MTok       | $8 / MTok       | $0.20 / MTok<sup>2</sup> | $20 / MTok    |
+| Claude Sonnet 5.6                                                          | $2 / MTok         | $2.50 / MTok    | $4 / MTok       | $0.10 / MTok<sup>2</sup> | $10 / MTok    |
+| [Claude Haiku 5.5](https://example.com) (for prompts up to 100,000 tokens) | $0.10 / MTok      | $0.125 / MTok   | $0.20 / MTok    | $0.01 / MTok             | $0.50 / MTok  |
+
+## Batch processing
+
+| Model           | Batch input | Batch output |
+| :-------------- | :---------- | :----------- |
+| Claude Opus 5.6 | $2 / MTok   | $10 / MTok   |

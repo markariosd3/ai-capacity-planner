@@ -1,0 +1,1212 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "AI capacity planner API",
+    "version": "1.0.0",
+    "summary": "Turns headcount and AI usage into monthly cost, peak load and the smallest workable model size.",
+    "description": "Stateless JSON API. One call to POST /v1/plan answers: what will AI cost us a month, what peak load must we handle, and which model size is enough. Every figure is an estimate from dated assumptions (GET /v1/assumptions); check `data.status` and `data.freshness.stale` before quoting prices: each price source carries the day it was last checked, and a source older than `maxAgeDays` is stale. No authentication. All errors share one shape: {error: {code, message, details}}.",
+    "license": {
+      "name": "MIT",
+      "identifier": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8787",
+      "description": "Local server started with `npm run serve:api`."
+    }
+  ],
+  "tags": [
+    {
+      "name": "plan"
+    },
+    {
+      "name": "usage"
+    },
+    {
+      "name": "reference"
+    }
+  ],
+  "paths": {
+    "/v1/plan": {
+      "post": {
+        "operationId": "createPlan",
+        "tags": ["plan"],
+        "summary": "Plan cost, peak load and model size",
+        "description": "Send any subset of PlanInputs as JSON; the rest take defaults. An empty body plans with all defaults.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanInputs"
+              },
+              "examples": {
+                "defaults": {
+                  "summary": "The four simple inputs",
+                  "value": {
+                    "employees": 500,
+                    "shareUsingAi": 0.4,
+                    "promptsPerPersonPerDay": 10,
+                    "workType": "quick-chat"
+                  }
+                },
+                "coding": {
+                  "summary": "Coding team, cloud only, 1x/3x scenarios",
+                  "value": {
+                    "employees": 120,
+                    "shareUsingAi": 0.9,
+                    "promptsPerPersonPerDay": 40,
+                    "workType": "coding",
+                    "hosting": "cloud",
+                    "growthMultipliers": [1, 3]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The plan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Plan"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Inputs failed validation, or the body is not JSON. `details` lists every bad field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "invalid_input",
+                    "message": "Some inputs are not valid.",
+                    "details": [
+                      {
+                        "field": "employees",
+                        "message": "Must be a number at least 1 and at most 10000000."
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "payload_too_large",
+                    "message": "Body is over 5242880 bytes.",
+                    "details": []
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Body is not application/json.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "unsupported_media_type",
+                    "message": "Send the body as application/json.",
+                    "details": []
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "getPlan",
+        "tags": ["plan"],
+        "summary": "Plan from query parameters",
+        "description": "Same as POST /v1/plan with inputs in the query string. Handy for a link or a tool that can only GET. Example: /v1/plan?employees=1000&workType=coding",
+        "parameters": [
+          {
+            "name": "employees",
+            "in": "query",
+            "required": false,
+            "description": "Total headcount.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "shareUsingAi",
+            "in": "query",
+            "required": false,
+            "description": "Fraction using AI, 0 to 1.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "promptsPerPersonPerDay",
+            "in": "query",
+            "required": false,
+            "description": "Prompts per active user per day.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "workType",
+            "in": "query",
+            "required": false,
+            "description": "quick-chat, long-documents or coding.",
+            "schema": {
+              "$ref": "#/components/schemas/WorkType"
+            }
+          },
+          {
+            "name": "workingDaysPerMonth",
+            "in": "query",
+            "required": false,
+            "description": "Working days per month.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "busiestHourShare",
+            "in": "query",
+            "required": false,
+            "description": "Busiest-hour fraction of daily prompts.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "burstFactor",
+            "in": "query",
+            "required": false,
+            "description": "Spike multiplier, at least 1.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "hosting",
+            "in": "query",
+            "required": false,
+            "description": "cloud, self-hosted or both.",
+            "schema": {
+              "$ref": "#/components/schemas/Hosting"
+            }
+          },
+          {
+            "name": "growthMultipliers",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated, such as 1,2,5.",
+            "schema": {
+              "type": "string",
+              "example": "1,2,5"
+            }
+          },
+          {
+            "name": "tokensInPerPrompt",
+            "in": "query",
+            "required": false,
+            "description": "Measured tokens in per prompt. Give with tokensOutPerPrompt.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "tokensOutPerPrompt",
+            "in": "query",
+            "required": false,
+            "description": "Measured tokens out per prompt. Give with tokensInPerPrompt.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The plan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Plan"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A parameter is not valid, repeated, or only one token size was given.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "invalid_input",
+                    "message": "Some inputs are not valid.",
+                    "details": [
+                      {
+                        "field": "employees",
+                        "message": "Must be a number."
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/usage/summary": {
+      "post": {
+        "operationId": "summarizeUsage",
+        "tags": ["usage"],
+        "summary": "Measure inputs from a gateway usage CSV",
+        "description": "Body is CSV with columns user, timestamp (ISO 8601), tokens_in, tokens_out, in any order or case. Bad rows are skipped and listed in rowErrors. Query parameters take the same inputs as GET /v1/plan; employees matters most, since shareUsingAi = active users / employees. POST the returned `inputs` to /v1/plan.",
+        "parameters": [
+          {
+            "name": "employees",
+            "in": "query",
+            "required": false,
+            "description": "Total headcount.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "shareUsingAi",
+            "in": "query",
+            "required": false,
+            "description": "Fraction using AI, 0 to 1.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "promptsPerPersonPerDay",
+            "in": "query",
+            "required": false,
+            "description": "Prompts per active user per day.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "workType",
+            "in": "query",
+            "required": false,
+            "description": "quick-chat, long-documents or coding.",
+            "schema": {
+              "$ref": "#/components/schemas/WorkType"
+            }
+          },
+          {
+            "name": "workingDaysPerMonth",
+            "in": "query",
+            "required": false,
+            "description": "Working days per month.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "busiestHourShare",
+            "in": "query",
+            "required": false,
+            "description": "Busiest-hour fraction of daily prompts.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "burstFactor",
+            "in": "query",
+            "required": false,
+            "description": "Spike multiplier, at least 1.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "hosting",
+            "in": "query",
+            "required": false,
+            "description": "cloud, self-hosted or both.",
+            "schema": {
+              "$ref": "#/components/schemas/Hosting"
+            }
+          },
+          {
+            "name": "growthMultipliers",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated, such as 1,2,5.",
+            "schema": {
+              "type": "string",
+              "example": "1,2,5"
+            }
+          },
+          {
+            "name": "tokensInPerPrompt",
+            "in": "query",
+            "required": false,
+            "description": "Measured tokens in per prompt. Give with tokensOutPerPrompt.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "tokensOutPerPrompt",
+            "in": "query",
+            "required": false,
+            "description": "Measured tokens out per prompt. Give with tokensInPerPrompt.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "text/csv": {
+              "schema": {
+                "type": "string"
+              },
+              "example": "user,timestamp,tokens_in,tokens_out\nana,2026-12-01T09:05:00Z,1000,200\nben,2026-12-01T14:00:00Z,2000,300\n"
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Measured averages and planner inputs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageSummaryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A query parameter is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "invalid_input",
+                    "message": "Some inputs are not valid.",
+                    "details": []
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Body is not text/csv.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "unsupported_media_type",
+                    "message": "Send the body as text/csv.",
+                    "details": []
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "No row could be used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": {
+                    "code": "no_usable_rows",
+                    "message": "The usage file has no valid rows.",
+                    "details": []
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/defaults": {
+      "get": {
+        "operationId": "getDefaults",
+        "tags": ["reference"],
+        "summary": "Default inputs",
+        "responses": {
+          "200": {
+            "description": "The inputs used for anything left out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanInputs"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/assumptions": {
+      "get": {
+        "operationId": "getAssumptions",
+        "tags": ["reference"],
+        "summary": "Prices, throughput and limits behind the figures",
+        "responses": {
+          "200": {
+            "description": "The dated assumptions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assumptions"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/health": {
+      "get": {
+        "operationId": "getHealth",
+        "tags": ["reference"],
+        "summary": "Liveness check",
+        "responses": {
+          "200": {
+            "description": "Up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["status"],
+                  "properties": {
+                    "status": {
+                      "const": "ok"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "operationId": "getOpenApi",
+        "tags": ["reference"],
+        "summary": "This document",
+        "responses": {
+          "200": {
+            "description": "OpenAPI 3.1 document.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "WorkType": {
+        "type": "string",
+        "enum": ["quick-chat", "long-documents", "coding"],
+        "description": "Kind of work. Sets tokens per prompt and the minimum model size: quick-chat (500 in / 300 out, small), long-documents (8,000 / 800, medium), coding (3,000 / 1,000, large)."
+      },
+      "ModelSize": {
+        "type": "string",
+        "enum": ["small", "medium", "large"]
+      },
+      "Hosting": {
+        "type": "string",
+        "enum": ["cloud", "self-hosted", "both"],
+        "description": "Which costs to return. The other side comes back as null."
+      },
+      "TokenProfile": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tokensInPerPrompt", "tokensOutPerPrompt"],
+        "description": "Measured tokens per prompt. Replaces the work type's defaults when given.",
+        "properties": {
+          "tokensInPerPrompt": {
+            "type": "integer",
+            "description": "Tokens sent to the model per prompt.",
+            "minimum": 1,
+            "maximum": 2000000
+          },
+          "tokensOutPerPrompt": {
+            "type": "integer",
+            "description": "Tokens the model returns per prompt.",
+            "minimum": 1,
+            "maximum": 2000000
+          }
+        }
+      },
+      "PlanInputs": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Every field is optional; anything left out takes its default. Unknown fields are refused so typos are not silently ignored.",
+        "properties": {
+          "employees": {
+            "type": "integer",
+            "description": "Total headcount.",
+            "minimum": 1,
+            "maximum": 10000000,
+            "default": 500
+          },
+          "shareUsingAi": {
+            "type": "number",
+            "description": "Fraction of employees using AI, 0 to 1. 0.4 means 40%.",
+            "minimum": 0,
+            "maximum": 1,
+            "default": 0.4
+          },
+          "promptsPerPersonPerDay": {
+            "type": "number",
+            "description": "Prompts per active user per working day.",
+            "minimum": 0,
+            "maximum": 1000,
+            "default": 10
+          },
+          "workType": {
+            "$ref": "#/components/schemas/WorkType",
+            "default": "quick-chat"
+          },
+          "workingDaysPerMonth": {
+            "type": "number",
+            "description": "Working days in a month.",
+            "minimum": 1,
+            "maximum": 31,
+            "default": 21
+          },
+          "busiestHourShare": {
+            "type": "number",
+            "description": "Fraction of a day's prompts sent in its busiest hour. Sets peak load.",
+            "exclusiveMinimum": 0,
+            "maximum": 1,
+            "default": 0.2
+          },
+          "burstFactor": {
+            "type": "number",
+            "description": "Multiplier for minute-level spikes above the hourly peak. Used to size GPUs.",
+            "minimum": 1,
+            "maximum": 20,
+            "default": 2
+          },
+          "hosting": {
+            "$ref": "#/components/schemas/Hosting",
+            "default": "both"
+          },
+          "growthMultipliers": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "default": [1, 2, 5],
+            "description": "Usage scenarios returned in `scenarios`. 2 means twice today's prompts (more people, more prompts each, or both).",
+            "items": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 100
+            }
+          },
+          "tokenProfile": {
+            "$ref": "#/components/schemas/TokenProfile"
+          }
+        }
+      },
+      "MonthlyVolume": {
+        "type": "object",
+        "required": [
+          "promptsPerMonth",
+          "tokensInPerMonth",
+          "tokensOutPerMonth"
+        ],
+        "description": "prompts/month = employees x shareUsingAi x promptsPerPersonPerDay x workingDaysPerMonth.",
+        "properties": {
+          "promptsPerMonth": {
+            "type": "number"
+          },
+          "tokensInPerMonth": {
+            "type": "number"
+          },
+          "tokensOutPerMonth": {
+            "type": "number"
+          }
+        }
+      },
+      "PeakLoad": {
+        "type": "object",
+        "required": [
+          "requestsPerSecond",
+          "outputTokensPerSecond",
+          "burstOutputTokensPerSecond"
+        ],
+        "description": "peak RPS = employees x shareUsingAi x promptsPerPersonPerDay x busiestHourShare / 3600.",
+        "properties": {
+          "requestsPerSecond": {
+            "type": "number"
+          },
+          "outputTokensPerSecond": {
+            "type": "number"
+          },
+          "burstOutputTokensPerSecond": {
+            "type": "number",
+            "description": "outputTokensPerSecond x burstFactor; what GPUs are sized for."
+          }
+        }
+      },
+      "SizePlan": {
+        "type": "object",
+        "required": ["size", "label", "cloudMonthlyUsd", "selfHosted"],
+        "properties": {
+          "size": {
+            "$ref": "#/components/schemas/ModelSize"
+          },
+          "label": {
+            "type": "string"
+          },
+          "cloudMonthlyUsd": {
+            "type": ["number", "null"],
+            "description": "tokens in x input price + tokens out x output price. Null when hosting is self-hosted."
+          },
+          "selfHosted": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": ["gpus", "gpusPerReplica", "monthlyUsd"],
+                "properties": {
+                  "gpus": {
+                    "type": "integer",
+                    "description": "Whole copies of the model: (ceil(burst output tokens/s / one copy's throughput) + enough copies to hold the spare GPUs) x gpusPerReplica; 0 when there is no load."
+                  },
+                  "monthlyUsd": {
+                    "type": "number",
+                    "description": "gpus x GPU hourly rate x 730 hours."
+                  },
+                  "gpusPerReplica": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "GPUs one copy of the model needs: ceil(modelMemoryGb / gpuMemoryGb). One copy's throughput is gpusPerReplica x per-GPU throughput x (1 - multiGpuOverhead when over 1 GPU)."
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Scenario": {
+        "type": "object",
+        "required": ["multiplier", "volume", "peakLoad", "sizes"],
+        "properties": {
+          "multiplier": {
+            "type": "number"
+          },
+          "volume": {
+            "$ref": "#/components/schemas/MonthlyVolume"
+          },
+          "peakLoad": {
+            "$ref": "#/components/schemas/PeakLoad"
+          },
+          "sizes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SizePlan"
+            }
+          }
+        }
+      },
+      "Recommendation": {
+        "type": "object",
+        "required": ["fits", "decidedBy", "reason"],
+        "description": "The smallest size that meets the work type's quality tier and whose context window holds a prompt and answer within the allowed fill limit.",
+        "properties": {
+          "fits": {
+            "type": "boolean",
+            "description": "False when no size's context window is big enough."
+          },
+          "size": {
+            "$ref": "#/components/schemas/ModelSize",
+            "description": "Present only when fits is true."
+          },
+          "decidedBy": {
+            "type": "string",
+            "enum": ["smallest-size", "quality-tier", "context-window"],
+            "description": "Which check ruled out the smaller sizes."
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "PerSizeMultiplier": {
+        "type": "object",
+        "required": ["small", "medium", "large"],
+        "properties": {
+          "small": {
+            "type": ["number", "null"]
+          },
+          "medium": {
+            "type": ["number", "null"]
+          },
+          "large": {
+            "type": ["number", "null"]
+          }
+        }
+      },
+      "GrowthCurve": {
+        "type": "object",
+        "required": ["points", "selfHostingCheaperFrom", "outgrowsServerAt"],
+        "description": "Cost and load from 1x to 10x usage in half steps.",
+        "properties": {
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["multiplier", "requestsPerSecond", "sizes"],
+              "properties": {
+                "multiplier": {
+                  "type": "number"
+                },
+                "requestsPerSecond": {
+                  "type": "number"
+                },
+                "sizes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "size",
+                      "cloudMonthlyUsd",
+                      "selfHostedGpus",
+                      "gpusPerReplica",
+                      "selfHostedMonthlyUsd"
+                    ],
+                    "properties": {
+                      "size": {
+                        "$ref": "#/components/schemas/ModelSize"
+                      },
+                      "cloudMonthlyUsd": {
+                        "type": "number"
+                      },
+                      "selfHostedGpus": {
+                        "type": "integer"
+                      },
+                      "selfHostedMonthlyUsd": {
+                        "type": "number"
+                      },
+                      "gpusPerReplica": {
+                        "type": "integer",
+                        "minimum": 1
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "selfHostingCheaperFrom": {
+            "$ref": "#/components/schemas/PerSizeMultiplier",
+            "description": "First multiplier where self-hosting costs less than the cloud, or null if never up to 10x."
+          },
+          "outgrowsServerAt": {
+            "$ref": "#/components/schemas/PerSizeMultiplier",
+            "description": "First multiplier where a size needs more GPUs than one server holds (gpusPerServer), or null."
+          }
+        }
+      },
+      "Plan": {
+        "type": "object",
+        "required": [
+          "isEstimate",
+          "data",
+          "inputs",
+          "volume",
+          "peakLoad",
+          "recommendation",
+          "sizes",
+          "scenarios",
+          "growth",
+          "summary"
+        ],
+        "properties": {
+          "isEstimate": {
+            "const": true,
+            "description": "Always true. Every figure is an estimate from the listed assumptions."
+          },
+          "data": {
+            "type": "object",
+            "required": ["asOf", "version", "status", "freshness"],
+            "properties": {
+              "asOf": {
+                "type": "string",
+                "format": "date",
+                "description": "Date of the price and throughput data used."
+              },
+              "version": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": ["placeholder", "partly-sourced", "sourced"],
+                "description": "placeholder: no figure checked against vendor pages. partly-sourced: prices come from dated vendor sources, other figures are estimates (see freshness.estimatedFields). sourced: every figure has a source."
+              },
+              "freshness": {
+                "$ref": "#/components/schemas/Freshness"
+              }
+            }
+          },
+          "inputs": {
+            "$ref": "#/components/schemas/PlanInputs",
+            "description": "The inputs used, with defaults filled in."
+          },
+          "volume": {
+            "$ref": "#/components/schemas/MonthlyVolume"
+          },
+          "peakLoad": {
+            "$ref": "#/components/schemas/PeakLoad"
+          },
+          "recommendation": {
+            "$ref": "#/components/schemas/Recommendation"
+          },
+          "sizes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SizePlan"
+            },
+            "description": "Costs at today's usage (1x)."
+          },
+          "scenarios": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Scenario"
+            },
+            "description": "One per growthMultipliers entry."
+          },
+          "growth": {
+            "$ref": "#/components/schemas/GrowthCurve"
+          },
+          "summary": {
+            "type": "string",
+            "description": "One line to paste into a slide or post."
+          }
+        }
+      },
+      "UsageSummary": {
+        "type": "object",
+        "required": [
+          "prompts",
+          "activeUsers",
+          "days",
+          "tokensInPerPrompt",
+          "tokensOutPerPrompt",
+          "promptsPerActiveUserPerDay",
+          "busiestHourShare"
+        ],
+        "properties": {
+          "prompts": {
+            "type": "integer"
+          },
+          "activeUsers": {
+            "type": "integer"
+          },
+          "days": {
+            "type": "integer",
+            "description": "Distinct UTC dates."
+          },
+          "tokensInPerPrompt": {
+            "type": "integer"
+          },
+          "tokensOutPerPrompt": {
+            "type": "integer"
+          },
+          "promptsPerActiveUserPerDay": {
+            "type": "number"
+          },
+          "busiestHourShare": {
+            "type": "number",
+            "description": "Mean over days of the busiest UTC hour's share of that day's prompts."
+          }
+        }
+      },
+      "UsageSummaryResponse": {
+        "type": "object",
+        "required": ["summary", "rowErrors", "inputs"],
+        "properties": {
+          "summary": {
+            "$ref": "#/components/schemas/UsageSummary"
+          },
+          "rowErrors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["line", "message"],
+              "properties": {
+                "line": {
+                  "type": "integer"
+                },
+                "message": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "inputs": {
+            "$ref": "#/components/schemas/PlanInputs",
+            "description": "The query's inputs with shareUsingAi, promptsPerPersonPerDay, busiestHourShare and tokenProfile replaced by measured values. POST this to /v1/plan."
+          }
+        }
+      },
+      "Assumptions": {
+        "type": "object",
+        "description": "Prices, throughput and limits behind every figure, dated. Edited in data/assumptions.json.",
+        "required": [
+          "version",
+          "asOf",
+          "status",
+          "note",
+          "hoursPerMonth",
+          "contextFillLimit",
+          "gpusPerServer",
+          "spareGpus",
+          "workTypes",
+          "modelSizes",
+          "maxAgeDays",
+          "sources",
+          "gpuMemoryGb",
+          "multiGpuOverhead"
+        ],
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["placeholder", "partly-sourced", "sourced"],
+            "description": "placeholder: no figure checked against vendor pages. partly-sourced: prices come from dated vendor sources, other figures are estimates (see freshness.estimatedFields). sourced: every figure has a source."
+          },
+          "note": {
+            "type": "string"
+          },
+          "hoursPerMonth": {
+            "type": "number"
+          },
+          "contextFillLimit": {
+            "type": "number"
+          },
+          "gpusPerServer": {
+            "type": "integer"
+          },
+          "spareGpus": {
+            "type": "integer"
+          },
+          "workTypes": {
+            "type": "object"
+          },
+          "modelSizes": {
+            "type": "object"
+          },
+          "maxAgeDays": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "gpuMemoryGb": {
+            "type": "number",
+            "description": "Memory of one GPU, GB."
+          },
+          "multiGpuOverhead": {
+            "type": "number",
+            "minimum": 0,
+            "exclusiveMaximum": 1,
+            "description": "Share of throughput lost when one model copy spans several GPUs."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "label", "url", "checked", "covers"],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "checked": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "note": {
+                  "type": "string"
+                },
+                "covers": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "fetch": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": ["code", "message", "details"],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "invalid_input",
+                  "invalid_json",
+                  "not_found",
+                  "method_not_allowed",
+                  "payload_too_large",
+                  "unsupported_media_type",
+                  "no_usable_rows",
+                  "internal_error"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "details": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["field", "message"],
+                  "properties": {
+                    "field": {
+                      "type": "string",
+                      "description": "Dotted path, such as tokenProfile.tokensInPerPrompt."
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "Freshness": {
+        "type": "object",
+        "description": "How current the figures behind this plan are today.",
+        "required": [
+          "today",
+          "maxAgeDays",
+          "oldestCheck",
+          "stale",
+          "staleSources",
+          "estimatedFields"
+        ],
+        "properties": {
+          "today": {
+            "type": "string",
+            "format": "date"
+          },
+          "maxAgeDays": {
+            "type": "integer",
+            "description": "A source checked longer ago than this counts as stale."
+          },
+          "oldestCheck": {
+            "type": ["string", "null"],
+            "format": "date"
+          },
+          "stale": {
+            "type": "boolean",
+            "description": "True when any source is older than maxAgeDays. Say so whenever you quote a figure."
+          },
+          "staleSources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "label", "checked", "ageDays"],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "checked": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "ageDays": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "estimatedFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Figures no source backs: estimates, not vendor figures."
+          }
+        }
+      }
+    }
+  }
+}
