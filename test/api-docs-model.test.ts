@@ -32,7 +32,7 @@ describe('docOperations', () => {
   it('builds a POST curl command with the first example as the body', () => {
     const plan = operations.find((o) => o.id === 'createPlan');
     expect(plan?.curl).toContain(
-      "curl -X POST 'http://localhost:8787/v1/plan'",
+      "curl -X POST 'https://capacity-planner-api-uamx.onrender.com/v1/plan'",
     );
     expect(plan?.curl).toContain("'Content-Type: application/json'");
     expect(plan?.curl).toContain('"employees": 500');

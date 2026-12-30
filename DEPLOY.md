@@ -23,7 +23,7 @@ awake and emails you when it stops answering.
      `dist/`.
 3. Wait for both to show **Live**, then open the API's address with
    `/v1/health` on the end, for example
-   `https://capacity-planner-api.onrender.com/v1/health`. It should show
+   `https://capacity-planner-api-uamx.onrender.com/v1/health` (the live one). It should show
    `{"status":"ok"}`. Render may add letters to the name if it is taken, so
    copy the address Render shows.
 
@@ -65,7 +65,7 @@ badge and warning, and the API's plans carry `data.freshness.stale: true`.
 - **Run it yourself:** `npm run refresh-prices` prints what it changed and
   what is stale.
 
-## Later, optional
+## If the API's address changes
 
-Put the API's Render address in `docs/openapi.json` under `servers` so the
-curl examples on the website's API page point at it instead of localhost.
+Update it in `docs/openapi.json` (`servers`), `public/llms.txt`, `api.html`,
+`README.md` and the UptimeRobot monitor.

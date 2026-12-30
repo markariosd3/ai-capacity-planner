@@ -36,6 +36,9 @@ npm run build        # static site in dist/
 
 ## Calling the API
 
+Live: website <https://capacity-planner-site.onrender.com>, API
+<https://capacity-planner-api-uamx.onrender.com>. Swap the address below for the live one to call it.
+
 ```sh
 curl -X POST http://localhost:8787/v1/plan \
   -H 'Content-Type: application/json' \

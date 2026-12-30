@@ -12,6 +12,10 @@
   },
   "servers": [
     {
+      "url": "https://capacity-planner-api-uamx.onrender.com",
+      "description": "Live API on Render (free tier: the first call after a quiet spell can take about a minute)."
+    },
+    {
       "url": "http://localhost:8787",
       "description": "Local server started with `npm run serve:api`."
     }

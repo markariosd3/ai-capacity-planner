@@ -6,7 +6,7 @@ Important: cloud API prices and GPU hourly rates come from vendors' own price pa
 
 ## Ways to call it
 
-- HTTP API: run `npm run serve:api` from the source code; it listens on http://localhost:8787. This static site does not host the HTTP API.
+- HTTP API: live at https://capacity-planner-api-uamx.onrender.com (for example `GET https://capacity-planner-api-uamx.onrender.com/v1/health`). This static site does not host it. You can also run `npm run serve:api` from the source code; it listens on http://localhost:8787.
 - JavaScript API on the planner page (index.html): `window.capacityPlanner.plan(inputs)` returns `{ok: true, plan}` or `{ok: false, errors}`. Also `summarizeUsage(csvText, inputs)`, `defaults()`, `assumptions()`.
 - Read-only: the planner page keeps the current plan as JSON in `<script type="application/json" id="plan-json">`.
 
